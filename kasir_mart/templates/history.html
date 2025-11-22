@@ -1,0 +1,83 @@
+{% extends 'layout.html' %}
+
+{% block content %}
+<h2 class="mb-4">Riwayat Transaksi</h2>
+
+<div class="card">
+    <div class="card-body">
+        <table class="table table-hover">
+            <thead>
+                <tr>
+                    <th>ID Transaksi</th>
+                    <th>Waktu</th>
+                    <th>Total Belanja</th>
+                    <th>Aksi</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for trx in transactions %}
+                <tr>
+                    <td>#{{ trx.id }}</td>
+                    <td>{{ trx.timestamp.strftime('%d-%m-%Y %H:%M:%S') }}</td>
+                    <td>Rp {{ "{:,.0f}".format(trx.total_amount).replace(',', '.') }}</td>
+                    <td>
+                        <button class="btn btn-sm btn-info text-white" data-bs-toggle="modal" data-bs-target="#detailModal{{ trx.id }}">
+                            Detail
+                        </button>
+
+                        <!-- Detail Modal -->
+                        <div class="modal fade" id="detailModal{{ trx.id }}" tabindex="-1">
+                            <div class="modal-dialog">
+                                <div class="modal-content">
+                                    <div class="modal-header">
+                                        <h5 class="modal-title">Detail Transaksi #{{ trx.id }}</h5>
+                                        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                                    </div>
+                                    <div class="modal-body">
+                                        <p class="text-muted">{{ trx.timestamp.strftime('%d %B %Y, %H:%M') }}</p>
+                                        <table class="table table-sm">
+                                            <thead>
+                                                <tr>
+                                                    <th>Produk</th>
+                                                    <th>Qty</th>
+                                                    <th class="text-end">Harga</th>
+                                                    <th class="text-end">Subtotal</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody>
+                                                {% for item in trx.items %}
+                                                <tr>
+                                                    <td>{{ item.product_name }}</td>
+                                                    <td>{{ item.quantity }}</td>
+                                                    <td class="text-end">{{ "{:,.0f}".format(item.price_at_purchase).replace(',', '.') }}</td>
+                                                    <td class="text-end">{{ "{:,.0f}".format(item.price_at_purchase * item.quantity).replace(',', '.') }}</td>
+                                                </tr>
+                                                {% endfor %}
+                                            </tbody>
+                                            <tfoot class="table-light">
+                                                <tr>
+                                                    <td colspan="3" class="fw-bold">Total</td>
+                                                    <td class="text-end fw-bold">Rp {{ "{:,.0f}".format(trx.total_amount).replace(',', '.') }}</td>
+                                                </tr>
+                                            </tfoot>
+                                        </table>
+                                    </div>
+                                    <div class="modal-footer">
+                                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Tutup</button>
+                                        <button type="button" class="btn btn-primary" onclick="window.print()">Cetak (Print)</button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </td>
+                </tr>
+                {% else %}
+                <tr>
+                    <td colspan="4" class="text-center">Belum ada transaksi</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}
