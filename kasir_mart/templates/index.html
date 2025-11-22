@@ -1,0 +1,296 @@
+{% extends 'layout.html' %}
+
+{% block content %}
+<div class="row h-100">
+    <div class="col-md-8">
+        <div class="card h-100">
+            <div class="card-header bg-white d-flex justify-content-between align-items-center">
+                <h5 class="mb-0">Daftar Belanja</h5>
+                <button class="btn btn-danger btn-sm" onclick="clearCart()">Reset</button>
+            </div>
+            <div class="card-body p-0" style="overflow-y: auto; height: 500px;">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="table-light sticky-top">
+                        <tr>
+                            <th>Produk</th>
+                            <th width="150">Harga</th>
+                            <th width="150">Qty</th>
+                            <th width="150">Total</th>
+                            <th width="50"></th>
+                        </tr>
+                    </thead>
+                    <tbody id="cart-items">
+                        <!-- Items will be added here -->
+                    </tbody>
+                </table>
+                <div id="empty-cart-msg" class="text-center p-5 text-muted">
+                    <i class="bi bi-cart-x display-1"></i>
+                    <p class="mt-3">Keranjang kosong</p>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card mb-3">
+            <div class="card-body">
+                <div class="input-group mb-3">
+                    <span class="input-group-text"><i class="bi bi-upc-scan"></i></span>
+                    <input type="text" id="barcode-input" class="form-control" placeholder="Scan Barcode / Ketik Kode" autofocus>
+                    <button class="btn btn-primary" onclick="searchProduct()">Cari</button>
+                </div>
+                <div class="d-grid">
+                    <button class="btn btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#searchModal">
+                        Cari Manual (F2)
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-body">
+                <div class="d-flex justify-content-between mb-2">
+                    <span>Total Item</span>
+                    <span id="total-items" class="fw-bold">0</span>
+                </div>
+                <div class="d-flex justify-content-between mb-4">
+                    <h4>Total Bayar</h4>
+                    <h4 id="total-price" class="text-primary fw-bold">Rp 0</h4>
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label">Uang Tunai</label>
+                    <div class="input-group">
+                        <span class="input-group-text">Rp</span>
+                        <input type="number" id="cash-input" class="form-control form-control-lg text-end" placeholder="0">
+                    </div>
+                </div>
+
+                 <div class="d-flex justify-content-between mb-4">
+                    <h5>Kembalian</h5>
+                    <h5 id="change-amount" class="text-success fw-bold">Rp 0</h5>
+                </div>
+
+                <div class="d-grid gap-2">
+                    <button class="btn btn-success btn-lg" onclick="processPayment()" id="pay-btn" disabled>
+                        Bayar (Enter)
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Search Modal -->
+<div class="modal fade" id="searchModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Cari Produk</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+               <input type="text" id="manual-search" class="form-control mb-3" placeholder="Ketik nama produk...">
+               <div class="list-group" id="product-search-results">
+                   <!-- Search results here -->
+               </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    let cart = [];
+
+    document.getElementById('barcode-input').addEventListener('keypress', function (e) {
+        if (e.key === 'Enter') {
+            searchProduct();
+        }
+    });
+
+    document.getElementById('cash-input').addEventListener('input', calculateChange);
+
+    function formatRupiah(amount) {
+        return new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR' }).format(amount);
+    }
+
+    function searchProduct() {
+        const barcode = document.getElementById('barcode-input').value;
+        if (!barcode) return;
+
+        fetch(`/api/product/${barcode}`)
+            .then(response => {
+                if (!response.ok) throw new Error('Produk tidak ditemukan');
+                return response.json();
+            })
+            .then(product => {
+                if (product) {
+                    addToCart(product);
+                    document.getElementById('barcode-input').value = '';
+                    document.getElementById('barcode-input').focus();
+                } else {
+                    Swal.fire('Error', 'Produk tidak ditemukan', 'error');
+                    document.getElementById('barcode-input').value = '';
+                }
+            })
+            .catch(error => {
+                Swal.fire('Error', 'Gagal mengambil data produk', 'error');
+            });
+    }
+
+    function addToCart(product) {
+        const existingItem = cart.find(item => item.id === product.id);
+        if (existingItem) {
+            existingItem.quantity++;
+        } else {
+            cart.push({ ...product, quantity: 1 });
+        }
+        renderCart();
+    }
+
+    function removeFromCart(index) {
+        cart.splice(index, 1);
+        renderCart();
+    }
+
+    function updateQuantity(index, change) {
+        if (cart[index].quantity + change > 0) {
+            cart[index].quantity += change;
+            renderCart();
+        }
+    }
+
+    function renderCart() {
+        const tbody = document.getElementById('cart-items');
+        const emptyMsg = document.getElementById('empty-cart-msg');
+
+        tbody.innerHTML = '';
+
+        if (cart.length === 0) {
+            emptyMsg.style.display = 'block';
+        } else {
+            emptyMsg.style.display = 'none';
+            cart.forEach((item, index) => {
+                const tr = document.createElement('tr');
+                tr.innerHTML = `
+                    <td>
+                        <div class="fw-bold">${item.name}</div>
+                        <small class="text-muted">${item.barcode}</small>
+                    </td>
+                    <td>${formatRupiah(item.price)}</td>
+                    <td>
+                        <div class="input-group input-group-sm" style="width: 100px;">
+                            <button class="btn btn-outline-secondary" onclick="updateQuantity(${index}, -1)">-</button>
+                            <input type="text" class="form-control text-center" value="${item.quantity}" readonly>
+                            <button class="btn btn-outline-secondary" onclick="updateQuantity(${index}, 1)">+</button>
+                        </div>
+                    </td>
+                    <td>${formatRupiah(item.price * item.quantity)}</td>
+                    <td>
+                        <button class="btn btn-text text-danger" onclick="removeFromCart(${index})"><i class="bi bi-trash"></i></button>
+                    </td>
+                `;
+                tbody.appendChild(tr);
+            });
+        }
+
+        updateTotals();
+    }
+
+    function updateTotals() {
+        const totalItems = cart.reduce((sum, item) => sum + item.quantity, 0);
+        const totalPrice = cart.reduce((sum, item) => sum + (item.price * item.quantity), 0);
+
+        document.getElementById('total-items').innerText = totalItems;
+        document.getElementById('total-price').innerText = formatRupiah(totalPrice);
+
+        document.getElementById('pay-btn').disabled = cart.length === 0;
+        calculateChange();
+    }
+
+    function calculateChange() {
+         const totalPrice = cart.reduce((sum, item) => sum + (item.price * item.quantity), 0);
+         const cash = parseFloat(document.getElementById('cash-input').value) || 0;
+         const change = cash - totalPrice;
+
+         const changeEl = document.getElementById('change-amount');
+         if (change >= 0) {
+             changeEl.innerText = formatRupiah(change);
+             changeEl.classList.remove('text-danger');
+             changeEl.classList.add('text-success');
+             document.getElementById('pay-btn').disabled = cart.length === 0;
+         } else {
+             changeEl.innerText = formatRupiah(change);
+             changeEl.classList.remove('text-success');
+             changeEl.classList.add('text-danger');
+             document.getElementById('pay-btn').disabled = true;
+         }
+    }
+
+    function clearCart() {
+        if (confirm('Kosongkan keranjang?')) {
+            cart = [];
+            renderCart();
+            document.getElementById('cash-input').value = '';
+        }
+    }
+
+    function processPayment() {
+        if (cart.length === 0) return;
+
+        const totalPrice = cart.reduce((sum, item) => sum + (item.price * item.quantity), 0);
+        const cash = parseFloat(document.getElementById('cash-input').value) || 0;
+
+        if (cash < totalPrice) {
+            Swal.fire('Error', 'Uang tidak cukup', 'error');
+            return;
+        }
+
+        fetch('/checkout', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({ cart: cart })
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                Swal.fire({
+                    title: 'Transaksi Berhasil!',
+                    text: `Kembalian: ${formatRupiah(cash - totalPrice)}`,
+                    icon: 'success'
+                }).then(() => {
+                    cart = [];
+                    renderCart();
+                    document.getElementById('cash-input').value = '';
+                    // Optional: Open receipt in new window
+                });
+            } else {
+                Swal.fire('Gagal', data.message, 'error');
+            }
+        })
+        .catch(error => {
+            Swal.fire('Error', 'Terjadi kesalahan server', 'error');
+        });
+    }
+
+    // Key shortcuts
+    document.addEventListener('keydown', function(e) {
+        if (e.key === 'F2') {
+             e.preventDefault();
+             new bootstrap.Modal(document.getElementById('searchModal')).show();
+        }
+    });
+
+    // Manual search logic (simplified for now)
+    document.getElementById('manual-search').addEventListener('input', function(e) {
+         // In a real app, this would call an API to search by name
+         // For now, we assume we might fetch all products or search via API if implemented
+         // Implementing a quick client-side search if we had the product list,
+         // but better to maybe just rely on barcode for MVP or add a search API endpoint
+    });
+
+</script>
+{% endblock %}
